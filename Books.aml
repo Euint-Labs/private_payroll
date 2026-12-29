@@ -1,0 +1,81 @@
+program Books {
+ state {
+  team_owner: map[string]string
+  line_n: map[string]u64
+  line_key: map[string]string
+  line_period: map[string]string
+  line_commit: map[string]string
+  line_sealed: map[string]string
+  period_sum: map[string]string
+  period_n: map[string]u64
+  run_n: map[string]u64
+  run_entries: map[string]string
+  team_count: u64
+  line_set: map[string]u64
+  team_number: map[string]u64
+  team_by_number: map[u64]string
+ }
+ fn open_team(team: string): bool {
+  require(team != "", "team")
+  require(self.team_number[team] == 0, "taken")
+  let n = self.team_count + 1
+  self.team_owner[team] = to_string(caller)
+  self.team_number[team] = n
+  self.team_by_number[n] = team
+  self.team_count = n
+  return true
+ }
+ fn add_line(team: string, line: string, period: string, commitment: string, sealed: string): u64 {
+  require(self.team_owner[team] == to_string(caller), "owner only")
+  require(line != "", "line")
+  require(period != "", "period")
+  let k = concat(team, concat("|", line))
+  require(self.line_set[k] == 0, "line exists")
+  let pk = concat(team, concat("|", period))
+  let prev = self.period_sum[pk]
+  let sum = commitment
+  if self.period_n[pk] > 0 { sum = pedersen_add(prev, commitment) }
+  let n = self.line_n[team]
+  self.line_key[concat(team, concat("|", to_string(n)))] = line
+  self.line_n[team] = n + 1
+  self.line_set[k] = 1
+  self.line_period[k] = period
+  self.line_commit[k] = commitment
+  self.line_sealed[k] = sealed
+  self.period_sum[pk] = sum
+  self.period_n[pk] = self.period_n[pk] + 1
+  return n + 1
+ }
+ fn record_run(team: string, entries: string): u64 {
+  require(self.team_owner[team] == to_string(caller), "owner only")
+  require(entries != "", "entries")
+  let n = self.run_n[team]
+  self.run_entries[concat(team, concat("|", to_string(n)))] = entries
+  self.run_n[team] = n + 1
+  return n + 1
+ }
+ view fn team(team: string): string {
+  let a = concat(self.team_owner[team], "|")
+  let b = concat(a, concat(to_string(self.line_n[team]), "|"))
+  let c = concat(b, concat(to_string(self.run_n[team]), "|"))
+  return concat(c, to_string(self.team_number[team]))
+ }
+ view fn team_no(n: u64): string {
+  return self.team_by_number[n]
+ }
+ view fn line_at(team: string, n: u64): string {
+  let line = self.line_key[concat(team, concat("|", to_string(n)))]
+  let k = concat(team, concat("|", line))
+  let a = concat(line, "|")
+  let b = concat(a, concat(self.line_period[k], "|"))
+  let c = concat(b, concat(self.line_commit[k], "|"))
+  return concat(c, self.line_sealed[k])
+ }
+ view fn period_total(team: string, period: string): string {
+  let pk = concat(team, concat("|", period))
+  return concat(to_string(self.period_n[pk]), concat("|", self.period_sum[pk]))
+ }
+ view fn run_at(team: string, n: u64): string {
+  return self.run_entries[concat(team, concat("|", to_string(n)))]
+ }
+}
